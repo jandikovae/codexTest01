@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Daily Menus Nearby</title>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: Arial, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      background: #f6f8fb;
+      color: #1f2937;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(340px, 420px) 1fr;
+      min-height: 100vh;
+    }
+
+    .panel {
+      padding: 1rem;
+      border-right: 1px solid #d1d5db;
+      background: #ffffff;
+      overflow-y: auto;
+    }
+
+    h1 {
+      margin-top: 0;
+      font-size: 1.3rem;
+    }
+
+    .controls {
+      display: grid;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.35rem;
+    }
+
+    label {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: #374151;
+    }
+
+    input,
+    button {
+      border: 1px solid #c5ccd8;
+      border-radius: 8px;
+      padding: 0.55rem 0.65rem;
+      font-size: 0.95rem;
+    }
+
+    button {
+      cursor: pointer;
+      background: #0f766e;
+      color: #fff;
+      border-color: #0f766e;
+      font-weight: 700;
+    }
+
+    button:hover {
+      background: #0d5f59;
+    }
+
+    .status {
+      font-size: 0.9rem;
+      margin: 0.55rem 0;
+      color: #334155;
+    }
+
+    .restaurant {
+      border: 1px solid #d5dceb;
+      border-radius: 10px;
+      padding: 0.7rem;
+      margin-bottom: 0.6rem;
+      background: #f9fbff;
+    }
+
+    .restaurant h3 {
+      margin: 0 0 0.35rem;
+      font-size: 1.03rem;
+    }
+
+    .restaurant p {
+      margin: 0.25rem 0;
+      font-size: 0.9rem;
+      line-height: 1.3;
+    }
+
+    .menu {
+      background: #eef6f8;
+      padding: 0.45rem;
+      border-radius: 7px;
+      border: 1px solid #d0e4e8;
+      margin-top: 0.4rem;
+      white-space: pre-line;
+    }
+
+    #map {
+      width: 100%;
+      height: 100vh;
+    }
+
+    a {
+      color: #0f766e;
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    @media (max-width: 900px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+
+      .panel {
+        border-right: none;
+        border-bottom: 1px solid #d1d5db;
+      }
+
+      #map {
+        height: 65vh;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside class="panel">
+      <h1>Nearby daily menus</h1>
+      <div class="controls">
+        <div class="row">
+          <label for="addressInput">Address</label>
+          <input id="addressInput" value="IBC Příkop 6, Brno" />
+        </div>
+        <div class="row">
+          <label for="radiusInput">Radius (meters)</label>
+          <input id="radiusInput" type="number" min="100" max="3000" step="50" value="500" />
+        </div>
+        <button id="searchBtn">Search menus around address</button>
+      </div>
+      <p class="status" id="status">Ready.</p>
+      <div id="results"></div>
+    </aside>
+    <main id="map"></main>
+  </div>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script>
+    const map = L.map("map").setView([49.1969, 16.6083], 16);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    }).addTo(map);
+
+    let userMarker;
+    let radiusCircle;
+    let restaurantMarkers = [];
+
+    const statusEl = document.getElementById("status");
+    const resultsEl = document.getElementById("results");
+
+    const curatedSources = [
+      { nameHint: "Stopkova", website: "https://www.stopkova.cz", menuPage: "https://www.stopkova.cz/denni-menu/" },
+      { nameHint: "Pegas", website: "https://www.brnorestaurant.cz", menuPage: "https://www.brnorestaurant.cz/denni-menu" },
+      { nameHint: "Borgo Agnese", website: "https://www.borgoagnese.cz", menuPage: "https://www.borgoagnese.cz/poledni-menu" },
+      { nameHint: "Potrefena Husa", website: "https://www.potrefena-husa.cz", menuPage: "https://www.potrefena-husa.cz/denni-menu" },
+      { nameHint: "Runway", website: "https://runwaybar.cz", menuPage: "https://runwaybar.cz/denni-menu" },
+      { nameHint: "Sono", website: "https://www.sonomusicclub.cz", menuPage: "https://www.sonomusicclub.cz/restaurace" },
+      { nameHint: "Pasta Truck", website: "https://pastatruck.cz", menuPage: "https://pastatruck.cz/tydenni-menu" },
+      { nameHint: "Jean Paul", website: "https://www.jeanpaul.cz", menuPage: "https://www.jeanpaul.cz/denni-nabidka" },
+    ];
+
+    function setStatus(msg) {
+      statusEl.textContent = msg;
+    }
+
+    function clearMarkers() {
+      restaurantMarkers.forEach((marker) => map.removeLayer(marker));
+      restaurantMarkers = [];
+    }
+
+    function getTodayKeywords() {
+      const dayIndex = new Date().getDay();
+      const cz = ["nedele", "pondeli", "utery", "streda", "ctvrtek", "patek", "sobota"];
+      const en = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+      const todayCz = cz[dayIndex];
+      const todayEn = en[dayIndex];
+      return ["denni", "denní", "menu", "tydenni", "týdenní", todayCz, todayEn];
+    }
+
+    function stripHtml(input) {
+      return input
+        .replace(/<script[\s\S]*?<\/script>/gi, " ")
+        .replace(/<style[\s\S]*?<\/style>/gi, " ")
+        .replace(/<[^>]+>/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function findCuratedSource(restaurantName) {
+      const normalized = restaurantName.toLowerCase();
+      return curatedSources.find((source) => normalized.includes(source.nameHint.toLowerCase()));
+    }
+
+    async function fetchMenuSnippet(pageUrl) {
+      if (!pageUrl) {
+        return null;
+      }
+
+      const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(pageUrl)}`;
+      try {
+        const response = await fetch(proxyUrl);
+        if (!response.ok) {
+          return null;
+        }
+
+        const payload = await response.json();
+        const text = stripHtml(payload.contents || "").toLowerCase();
+        const keywords = getTodayKeywords();
+        const scoredSentences = text
+          .split(/[.!?]\s+/)
+          .map((sentence) => sentence.trim())
+          .filter((sentence) => sentence.length > 35 && sentence.length < 320)
+          .map((sentence) => {
+            const score = keywords.reduce((sum, keyword) => (sentence.includes(keyword) ? sum + 1 : sum), 0);
+            return { sentence, score };
+          })
+          .filter((row) => row.score > 1)
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 3)
+          .map((row) => row.sentence);
+
+        if (scoredSentences.length === 0) {
+          return null;
+        }
+
+        return scoredSentences.join("\n");
+      } catch (error) {
+        return null;
+      }
+    }
+
+    async function geocodeAddress(address) {
+      const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(address)}&limit=1`;
+      const response = await fetch(url, { headers: { Accept: "application/json" } });
+      const data = await response.json();
+      if (!data.length) {
+        throw new Error("Address not found.");
+      }
+      return { lat: Number(data[0].lat), lon: Number(data[0].lon), name: data[0].display_name };
+    }
+
+    async function fetchRestaurants(lat, lon, radius) {
+      const query = `
+        [out:json][timeout:25];
+        (
+          node["amenity"="restaurant"](around:${radius},${lat},${lon});
+          way["amenity"="restaurant"](around:${radius},${lat},${lon});
+          relation["amenity"="restaurant"](around:${radius},${lat},${lon});
+        );
+        out center tags;
+      `;
+
+      const response = await fetch("https://overpass-api.de/api/interpreter", {
+        method: "POST",
+        body: query,
+      });
+      const data = await response.json();
+      return data.elements
+        .map((element) => ({
+          name: element.tags?.name || "Unnamed restaurant",
+          website: element.tags?.website || element.tags?.contact\:website || null,
+          lat: element.lat || element.center?.lat,
+          lon: element.lon || element.center?.lon,
+        }))
+        .filter((item) => item.lat && item.lon)
+        .sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    function renderRestaurants(restaurants) {
+      resultsEl.innerHTML = "";
+      restaurants.forEach((restaurant) => {
+        const card = document.createElement("div");
+        card.className = "restaurant";
+
+        const websiteHtml = restaurant.website
+          ? `<a href="${restaurant.website}" target="_blank" rel="noopener">${restaurant.website}</a>`
+          : "No website found in OpenStreetMap / curated sources.";
+
+        const menuHtml = restaurant.menuSnippet
+          ? `<div class="menu">${restaurant.menuSnippet}</div>`
+          : `<div class="menu">Menu not reliably found. Use the restaurant website link.</div>`;
+
+        card.innerHTML = `
+          <h3>${restaurant.name}</h3>
+          <p><strong>Website:</strong> ${websiteHtml}</p>
+          <p><strong>Menu overview:</strong></p>
+          ${menuHtml}
+        `;
+
+        resultsEl.appendChild(card);
+      });
+    }
+
+    function updateMap(lat, lon, radius, restaurants) {
+      map.setView([lat, lon], 16);
+      if (userMarker) {
+        map.removeLayer(userMarker);
+      }
+      if (radiusCircle) {
+        map.removeLayer(radiusCircle);
+      }
+      clearMarkers();
+
+      userMarker = L.marker([lat, lon]).addTo(map).bindPopup("Search center");
+      radiusCircle = L.circle([lat, lon], {
+        radius,
+        color: "#0f766e",
+        fillColor: "#0f766e",
+        fillOpacity: 0.06,
+      }).addTo(map);
+
+      restaurants.forEach((restaurant) => {
+        const marker = L.marker([restaurant.lat, restaurant.lon]).addTo(map).bindPopup(
+          `<strong>${restaurant.name}</strong><br/>${restaurant.website ? `<a href="${restaurant.website}" target="_blank" rel="noopener">website</a>` : "website not available"}`,
+        );
+        restaurantMarkers.push(marker);
+      });
+    }
+
+    async function loadMenus() {
+      const address = document.getElementById("addressInput").value.trim();
+      const radius = Number(document.getElementById("radiusInput").value) || 500;
+
+      if (!address) {
+        setStatus("Please provide an address.");
+        return;
+      }
+
+      setStatus("Resolving address...");
+      resultsEl.innerHTML = "";
+
+      try {
+        const location = await geocodeAddress(address);
+        setStatus("Loading nearby restaurants from OpenStreetMap...");
+        const restaurants = await fetchRestaurants(location.lat, location.lon, radius);
+
+        if (!restaurants.length) {
+          updateMap(location.lat, location.lon, radius, []);
+          setStatus(`No restaurants found in ${radius} m around ${location.name}.`);
+          return;
+        }
+
+        setStatus(`Found ${restaurants.length} restaurants. Looking for daily menu snippets...`);
+
+        for (let i = 0; i < restaurants.length; i += 1) {
+          const restaurant = restaurants[i];
+          const curated = findCuratedSource(restaurant.name);
+          restaurant.website = restaurant.website || curated?.website || null;
+          const menuPage = curated?.menuPage || restaurant.website;
+          restaurant.menuSnippet = await fetchMenuSnippet(menuPage);
+        }
+
+        updateMap(location.lat, location.lon, radius, restaurants);
+        renderRestaurants(restaurants);
+        setStatus(
+          `Showing ${restaurants.length} restaurants around ${location.name}. Menu snippets are best-effort scraping from websites.`,
+        );
+      } catch (error) {
+        setStatus(`Error: ${error.message}`);
+      }
+    }
+
+    document.getElementById("searchBtn").addEventListener("click", loadMenus);
+    loadMenus();
+  </script>
+</body>
+</html>
