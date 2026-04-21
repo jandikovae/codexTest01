@@ -1,400 +1,645 @@
-<!doctype html>
-<html lang="en">
+<!DOCTYPE html>
+<html lang="cs">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Daily Menus Nearby</title>
-  <link
-    rel="stylesheet"
-    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
-    crossorigin=""
-  />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Denní menu – Brno</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
   <style>
-    :root {
-      color-scheme: light;
-      font-family: Arial, sans-serif;
-    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
-      margin: 0;
-      background: #f6f8fb;
-      color: #1f2937;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      overflow: hidden;
+      background: #f0f2f5;
     }
 
-    .layout {
-      display: grid;
-      grid-template-columns: minmax(340px, 420px) 1fr;
-      min-height: 100vh;
-    }
-
-    .panel {
-      padding: 1rem;
-      border-right: 1px solid #d1d5db;
-      background: #ffffff;
-      overflow-y: auto;
-    }
-
-    h1 {
-      margin-top: 0;
-      font-size: 1.3rem;
-    }
-
-    .controls {
-      display: grid;
-      gap: 0.5rem;
-      margin-bottom: 0.75rem;
-    }
-
-    .row {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 0.35rem;
-    }
-
-    label {
-      font-size: 0.85rem;
-      font-weight: 700;
-      color: #374151;
-    }
-
-    input,
-    button {
-      border: 1px solid #c5ccd8;
-      border-radius: 8px;
-      padding: 0.55rem 0.65rem;
-      font-size: 0.95rem;
-    }
-
-    button {
-      cursor: pointer;
-      background: #0f766e;
+    #topbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 16px;
+      background: #1558b0;
       color: #fff;
-      border-color: #0f766e;
-      font-weight: 700;
+      box-shadow: 0 2px 6px rgba(0,0,0,.25);
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+    #topbar-title { flex-shrink: 0; }
+    #topbar-title h1 { font-size: 1rem; font-weight: 700; line-height: 1.2; }
+    #topbar-title .subtitle { font-size: 0.72rem; opacity: .75; }
+
+    #search-row { display: flex; gap: 6px; flex: 1; min-width: 200px; }
+
+    #search-input {
+      flex: 1; padding: 7px 12px; border: none; border-radius: 20px;
+      font-size: 0.88rem; outline: none; min-width: 0;
     }
 
-    button:hover {
-      background: #0d5f59;
+    .topbtn {
+      padding: 7px 13px; border: none; border-radius: 20px; cursor: pointer;
+      font-size: 0.82rem; font-weight: 500; white-space: nowrap;
+      background: rgba(255,255,255,.2); color: #fff; transition: background .15s;
+    }
+    .topbtn:hover  { background: rgba(255,255,255,.32); }
+    .topbtn:active { background: rgba(255,255,255,.4);  }
+
+    #radius-wrap { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    #radius-wrap label { font-size: 0.8rem; opacity: .8; }
+    #radius-select {
+      padding: 5px 8px; border: none; border-radius: 12px;
+      font-size: 0.82rem; cursor: pointer; background: rgba(255,255,255,.9); color: #333;
     }
 
-    .status {
-      font-size: 0.9rem;
-      margin: 0.55rem 0;
-      color: #334155;
+    #main { display: flex; flex: 1; overflow: hidden; }
+
+    #sidebar {
+      width: 300px; flex-shrink: 0; display: flex; flex-direction: column;
+      background: #fff; box-shadow: 2px 0 8px rgba(0,0,0,.08); overflow: hidden; z-index: 100;
     }
 
-    .restaurant {
-      border: 1px solid #d5dceb;
-      border-radius: 10px;
-      padding: 0.7rem;
-      margin-bottom: 0.6rem;
-      background: #f9fbff;
+    #sidebar-header {
+      padding: 9px 14px; font-size: 0.76rem; color: #666;
+      background: #f7f8fa; border-bottom: 1px solid #eee;
+      flex-shrink: 0; display: flex; align-items: center; gap: 6px;
     }
 
-    .restaurant h3 {
-      margin: 0 0 0.35rem;
-      font-size: 1.03rem;
+    #spinner {
+      width: 12px; height: 12px; border: 2px solid #ccc; border-top-color: #1558b0;
+      border-radius: 50%; animation: spin .7s linear infinite; flex-shrink: 0; display: none;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    #progress-wrap {
+      padding: 0 14px 7px; background: #f7f8fa;
+      border-bottom: 1px solid #eee; flex-shrink: 0; display: none;
+    }
+    #progress-track { height: 4px; background: #e0e0e0; border-radius: 2px; overflow: hidden; }
+    #progress-fill  { height: 100%; background: #1558b0; width: 0%; transition: width .2s; }
+    #progress-text  { font-size: 0.68rem; color: #aaa; margin-top: 3px; }
+
+    #restaurant-list { overflow-y: auto; flex: 1; }
+
+    .rcard {
+      display: flex; align-items: flex-start; justify-content: space-between;
+      gap: 10px; padding: 11px 14px; border-bottom: 1px solid #eee;
+      cursor: pointer; transition: background .12s; border-left: 3px solid transparent;
+      animation: fadeIn .25s ease;
+    }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+    .rcard:hover  { background: #f3f7ff; }
+    .rcard.active { background: #ebf1ff; border-left-color: #1558b0; }
+
+    .rcard-info { flex: 1; min-width: 0; }
+    .rcard-name {
+      font-size: 0.9rem; font-weight: 600; color: #1a1a1a; margin-bottom: 2px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .rcard-address { font-size: 0.73rem; color: #888; margin-bottom: 4px; line-height: 1.3; }
+    .rcard-dist    { font-size: 0.69rem; color: #bbb; }
+
+    .rcard-web { flex-shrink: 0; margin-top: 2px; }
+    .menu-link {
+      display: inline-flex; align-items: center; gap: 3px; padding: 4px 9px;
+      background: #1558b0; color: #fff; font-size: 0.71rem; font-weight: 500;
+      border-radius: 12px; text-decoration: none; white-space: nowrap; transition: background .13s;
+    }
+    .menu-link:hover { background: #0f44a0; }
+    .menu-link.main-site { background: #6a8fd8; }
+    .menu-link.main-site:hover { background: #5577c0; }
+
+    .state-msg {
+      padding: 24px 16px; color: #aaa; font-size: 0.83rem;
+      text-align: center; line-height: 1.7;
+    }
+    .retry-btn {
+      display: inline-block; margin-top: 10px; padding: 6px 16px;
+      background: #1558b0; color: #fff; border: none; border-radius: 14px;
+      font-size: 0.82rem; cursor: pointer;
     }
 
-    .restaurant p {
-      margin: 0.25rem 0;
-      font-size: 0.9rem;
-      line-height: 1.3;
+    #map { flex: 1; }
+
+    .pu { font-size: 0.84rem; line-height: 1.45; max-width: 240px; }
+    .pu-name { font-weight: 700; font-size: 0.95rem; margin-bottom: 3px; }
+    .pu-addr { color: #888; font-size: 0.73rem; margin-bottom: 10px; }
+    .pu-link {
+      display: inline-block; padding: 5px 12px; background: #1558b0;
+      color: #fff; font-size: 0.76rem; font-weight: 500; border-radius: 12px; text-decoration: none;
+    }
+    .pu-link:hover { background: #0f44a0; }
+
+    .loc-dot {
+      width: 14px; height: 14px; background: #1558b0; border: 3px solid #fff;
+      border-radius: 50%; box-shadow: 0 1px 5px rgba(0,0,0,.5);
     }
 
-    .menu {
-      background: #eef6f8;
-      padding: 0.45rem;
-      border-radius: 7px;
-      border: 1px solid #d0e4e8;
-      margin-top: 0.4rem;
-      white-space: pre-line;
-    }
-
-    #map {
-      width: 100%;
-      height: 100vh;
-    }
-
-    a {
-      color: #0f766e;
-      text-decoration: none;
-    }
-
-    a:hover {
-      text-decoration: underline;
-    }
-
-    @media (max-width: 900px) {
-      .layout {
-        grid-template-columns: 1fr;
-      }
-
-      .panel {
-        border-right: none;
-        border-bottom: 1px solid #d1d5db;
-      }
-
-      #map {
-        height: 65vh;
-      }
+    @media (max-width: 660px) {
+      #main { flex-direction: column-reverse; }
+      #sidebar { width: 100%; height: 44dvh; box-shadow: 0 -2px 8px rgba(0,0,0,.1); }
+      #radius-wrap label { display: none; }
     }
   </style>
 </head>
 <body>
-  <div class="layout">
-    <aside class="panel">
-      <h1>Nearby daily menus</h1>
-      <div class="controls">
-        <div class="row">
-          <label for="addressInput">Address</label>
-          <input id="addressInput" value="IBC Příkop 6, Brno" />
-        </div>
-        <div class="row">
-          <label for="radiusInput">Radius (meters)</label>
-          <input id="radiusInput" type="number" min="100" max="3000" step="50" value="500" />
-        </div>
-        <button id="searchBtn">Search menus around address</button>
-      </div>
-      <p class="status" id="status">Ready.</p>
-      <div id="results"></div>
-    </aside>
-    <main id="map"></main>
+
+<div id="topbar">
+  <div id="topbar-title">
+    <h1>Denní menu v okolí</h1>
+    <div class="subtitle" id="center-label">IBC Příkop 6, Brno</div>
   </div>
+  <div id="search-row">
+    <input id="search-input" type="text" placeholder="Hledat adresu…" autocomplete="off">
+    <button class="topbtn" id="search-btn">Hledat</button>
+    <button class="topbtn" id="locate-btn" title="Použít moji polohu">📍</button>
+  </div>
+  <div id="radius-wrap">
+    <label for="radius-select">Radius:</label>
+    <select id="radius-select">
+      <option value="100">100 m</option>
+      <option value="250">250 m</option>
+      <option value="500" selected>500 m</option>
+      <option value="1000">1 km</option>
+      <option value="2000">2 km</option>
+    </select>
+  </div>
+</div>
 
-  <script
-    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
-    crossorigin=""
-  ></script>
-  <script>
-    const map = L.map("map").setView([49.1969, 16.6083], 16);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    }).addTo(map);
+<div id="main">
+  <div id="sidebar">
+    <div id="sidebar-header">
+      <div id="spinner"></div>
+      <span id="sidebar-text">Načítání…</span>
+    </div>
+    <div id="progress-wrap">
+      <div id="progress-track"><div id="progress-fill"></div></div>
+      <div id="progress-text"></div>
+    </div>
+    <div id="restaurant-list"></div>
+  </div>
+  <div id="map"></div>
+</div>
 
-    let userMarker;
-    let radiusCircle;
-    let restaurantMarkers = [];
+<script>
+const DEFAULT_LAT = 49.1968;
+const DEFAULT_LNG = 16.6086;
+const CONCURRENCY = 12;
+const SITE_TIMEOUT = 5000;
+const CACHE_TTL_MS = 4 * 3600 * 1000;
 
-    const statusEl = document.getElementById("status");
-    const resultsEl = document.getElementById("results");
+const OVERPASS_MIRRORS = [
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
+];
 
-    const curatedSources = [
-      { nameHint: "Stopkova", website: "https://www.stopkova.cz", menuPage: "https://www.stopkova.cz/denni-menu/" },
-      { nameHint: "Pegas", website: "https://www.brnorestaurant.cz", menuPage: "https://www.brnorestaurant.cz/denni-menu" },
-      { nameHint: "Borgo Agnese", website: "https://www.borgoagnese.cz", menuPage: "https://www.borgoagnese.cz/poledni-menu" },
-      { nameHint: "Potrefena Husa", website: "https://www.potrefena-husa.cz", menuPage: "https://www.potrefena-husa.cz/denni-menu" },
-      { nameHint: "Runway", website: "https://runwaybar.cz", menuPage: "https://runwaybar.cz/denni-menu" },
-      { nameHint: "Sono", website: "https://www.sonomusicclub.cz", menuPage: "https://www.sonomusicclub.cz/restaurace" },
-      { nameHint: "Pasta Truck", website: "https://pastatruck.cz", menuPage: "https://pastatruck.cz/tydenni-menu" },
-      { nameHint: "Jean Paul", website: "https://www.jeanpaul.cz", menuPage: "https://www.jeanpaul.cz/denni-nabidka" },
-    ];
+const PROXY_FNS = [
+  (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
+  (u) => `https://corsproxy.io/?${encodeURIComponent(u)}`,
+];
 
-    function setStatus(msg) {
-      statusEl.textContent = msg;
+const MENU_KEYWORDS = [
+  "denní menu", "denni menu", "týdenní menu", "tydenni menu",
+  "polední menu", "poledni menu", "obědové menu", "obedove menu", "lunch menu",
+];
+
+const MENU_HREF_HINTS = [
+  "denni-menu", "denni_menu", "poledni-menu", "poledni_menu",
+  "tydenni-menu", "tydenni_menu", "obedove-menu", "lunch-menu",
+  "menu/poledni", "poledni/menu",
+];
+
+const map = L.map("map").setView([DEFAULT_LAT, DEFAULT_LNG], 16);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  maxZoom: 19,
+}).addTo(map);
+
+let centerLat = DEFAULT_LAT;
+let centerLng = DEFAULT_LNG;
+let radiusMeters = 500;
+let fetchTimer = null;
+let confirmed = [];
+let markerById = {};
+let centerMarker = null;
+let radiusCircle = null;
+let totalChecked = 0;
+let totalToCheck = 0;
+
+function makePin(fill) {
+  return L.divIcon({
+    className: "",
+    html: `<svg xmlns="http://www.w3.org/2000/svg" width="26" height="36" viewBox="0 0 26 36">
+      <path d="M13 0C5.82 0 0 5.82 0 13c0 8.94 13 23 13 23S26 21.94 26 13C26 5.82 20.18 0 13 0z"
+            fill="${fill}" stroke="#fff" stroke-width="2"/>
+      <circle cx="13" cy="13" r="4.5" fill="#fff"/>
+    </svg>`,
+    iconSize: [26, 36], iconAnchor: [13, 36], popupAnchor: [0, -38],
+  });
+}
+
+const pinBlue = makePin("#1558b0");
+const pinRed = makePin("#c62828");
+const locIcon = L.divIcon({
+  className: "",
+  html: '<div class="loc-dot"></div>',
+  iconSize: [14, 14], iconAnchor: [7, 7],
+});
+
+function distM(lat1, lon1, lat2, lon2) {
+  const R = 6371000;
+  const r = Math.PI / 180;
+  const dLat = (lat2 - lat1) * r;
+  const dLon = (lon2 - lon1) * r;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function fmtDist(m) {
+  return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`;
+}
+
+function buildQuery(lat, lng, radius) {
+  return `[out:json][timeout:25];
+(
+  node["amenity"="restaurant"](around:${radius},${lat},${lng});
+  way["amenity"="restaurant"](around:${radius},${lat},${lng});
+  relation["amenity"="restaurant"](around:${radius},${lat},${lng});
+);
+out center tags;`;
+}
+
+function parseRestaurants(elements) {
+  return elements.map((el) => {
+    const t = el.tags || {};
+    const lat = el.lat ?? el.center?.lat;
+    const lng = el.lon ?? el.center?.lon;
+    if (!lat || !lng) return null;
+    const street = t["addr:street"] || "";
+    const num = t["addr:housenumber"] || "";
+    const city = t["addr:city"] || "";
+    const address = [street && num ? `${street} ${num}` : (street || num), city].filter(Boolean).join(", ");
+    const website = t.website || t["contact:website"] || t.url || "";
+    const id = String(el.id || `${lat}_${lng}`);
+    return { id, lat, lng, name: t.name || "(bez názvu)", address, website };
+  }).filter(Boolean);
+}
+
+async function fetchWithTimeout(url, options = {}, ms = 12000) {
+  const ctrl = new AbortController();
+  const id = setTimeout(() => ctrl.abort(), ms);
+  try {
+    return await fetch(url, { ...options, signal: ctrl.signal });
+  } finally {
+    clearTimeout(id);
+  }
+}
+
+async function proxyFetch(url) {
+  for (const fn of PROXY_FNS) {
+    try {
+      const r = await fetchWithTimeout(fn(url), {}, SITE_TIMEOUT);
+      if (r.ok) return await r.text();
+    } catch {
+      // continue
     }
+  }
+  return null;
+}
 
-    function clearMarkers() {
-      restaurantMarkers.forEach((marker) => map.removeLayer(marker));
-      restaurantMarkers = [];
+function extractMenuLink(html, baseUrl) {
+  let doc;
+  try {
+    doc = new DOMParser().parseFromString(html, "text/html");
+  } catch {
+    return null;
+  }
+
+  let best = null;
+  let bestScore = 0;
+  for (const a of doc.querySelectorAll("a[href]")) {
+    const href = (a.getAttribute("href") || "").trim();
+    const text = (a.textContent || "").toLowerCase().trim();
+    if (!href || href.startsWith("#") || href.startsWith("javascript")) continue;
+    let score = 0;
+    if (MENU_HREF_HINTS.some((w) => href.toLowerCase().includes(w))) score += 4;
+    if (MENU_KEYWORDS.some((w) => text.includes(w))) score += 2;
+    if (/\/menu\/?(?:\?|$)/i.test(href)) score += 1;
+    if (score > bestScore) {
+      bestScore = score;
+      best = href;
     }
+  }
 
-    function getTodayKeywords() {
-      const dayIndex = new Date().getDay();
-      const cz = ["nedele", "pondeli", "utery", "streda", "ctvrtek", "patek", "sobota"];
-      const en = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
-      const todayCz = cz[dayIndex];
-      const todayEn = en[dayIndex];
-      return ["denni", "denní", "menu", "tydenni", "týdenní", todayCz, todayEn];
+  if (!best || bestScore === 0) return null;
+  try {
+    return new URL(best, baseUrl).href;
+  } catch {
+    return null;
+  }
+}
+
+async function checkWebsite(website) {
+  const html = await proxyFetch(website);
+  if (!html) return { hasMenu: false, menuUrl: null };
+  const lower = html.toLowerCase();
+  if (!MENU_KEYWORDS.some((k) => lower.includes(k))) return { hasMenu: false, menuUrl: null };
+  return { hasMenu: true, menuUrl: extractMenuLink(html, website) };
+}
+
+async function concurrentForEach(items, fn, limit) {
+  let i = 0;
+  async function worker() {
+    while (i < items.length) {
+      const idx = i;
+      i += 1;
+      await fn(items[idx], idx);
     }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+}
 
-    function stripHtml(input) {
-      return input
-        .replace(/<script[\s\S]*?<\/script>/gi, " ")
-        .replace(/<style[\s\S]*?<\/style>/gi, " ")
-        .replace(/<[^>]+>/g, " ")
-        .replace(/\s+/g, " ")
-        .trim();
+function cacheKey() {
+  return `brnoMenus_${centerLat.toFixed(3)}_${centerLng.toFixed(3)}_${radiusMeters}`;
+}
+
+function loadCache() {
+  try {
+    const c = JSON.parse(localStorage.getItem(cacheKey()));
+    if (c && Date.now() - c.ts < CACHE_TTL_MS) return c.data;
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+function saveCache(data) {
+  try {
+    localStorage.setItem(cacheKey(), JSON.stringify({ ts: Date.now(), data }));
+  } catch {
+    // ignore
+  }
+}
+
+function setLoading(on) {
+  document.getElementById("spinner").style.display = on ? "block" : "none";
+}
+
+function setHeader(text) {
+  document.getElementById("sidebar-text").textContent = text;
+}
+
+function setProgress(done, total) {
+  const wrap = document.getElementById("progress-wrap");
+  if (!total) {
+    wrap.style.display = "none";
+    return;
+  }
+  wrap.style.display = "block";
+  document.getElementById("progress-fill").style.width = `${Math.round(done / total * 100)}%`;
+  document.getElementById("progress-text").textContent = `kontroluji weby: ${done} / ${total}`;
+}
+
+function hideProgress() {
+  document.getElementById("progress-wrap").style.display = "none";
+}
+
+function buildPopup(r) {
+  const isMenuPage = r.menuUrl && r.menuUrl !== r.website;
+  return `<div class="pu">
+    <div class="pu-name">${esc(r.name)}</div>
+    <div class="pu-addr">${esc(r.address) || "adresa neznámá"}</div>
+    <a class="pu-link" href="${esc(r.menuUrl)}" target="_blank" rel="noopener">
+      ${isMenuPage ? "Otevřít denní menu →" : "Otevřít web →"}
+    </a>
+  </div>`;
+}
+
+function buildCard(r) {
+  const isMenuPage = r.menuUrl && r.menuUrl !== r.website;
+  const d = distM(centerLat, centerLng, r.lat, r.lng);
+  const div = document.createElement("div");
+  div.className = "rcard";
+  div.dataset.rid = r.id;
+  div.innerHTML = `
+    <div class="rcard-info">
+      <div class="rcard-name">${esc(r.name)}</div>
+      <div class="rcard-address">${esc(r.address) || "adresa neznámá"}</div>
+      <div class="rcard-dist">${fmtDist(d)}</div>
+    </div>
+    <div class="rcard-web">
+      <a class="menu-link${isMenuPage ? "" : " main-site"}"
+         href="${esc(r.menuUrl)}" target="_blank" rel="noopener"
+         onclick="event.stopPropagation()">${isMenuPage ? "Denní menu ↗" : "Web ↗"}</a>
+    </div>`;
+  div.addEventListener("click", () => focusRestaurant(r.id));
+  return div;
+}
+
+function insertRestaurant(r) {
+  const d = distM(centerLat, centerLng, r.lat, r.lng);
+  r._d = d;
+  const insertIdx = confirmed.findIndex((x) => x._d > d);
+  const pos = insertIdx === -1 ? confirmed.length : insertIdx;
+  confirmed.splice(pos, 0, r);
+
+  const marker = L.marker([r.lat, r.lng], { icon: pinBlue })
+    .addTo(map)
+    .bindPopup(buildPopup(r), { maxWidth: 260 });
+
+  marker.on("popupopen", () => {
+    document.querySelectorAll(".rcard").forEach((c) => c.classList.remove("active"));
+    document.querySelector(`.rcard[data-rid="${r.id}"]`)?.classList.add("active");
+  });
+
+  markerById[r.id] = marker;
+
+  const list = document.getElementById("restaurant-list");
+  const cards = list.querySelectorAll(".rcard");
+  const card = buildCard(r);
+  if (pos >= cards.length) list.appendChild(card);
+  else list.insertBefore(card, cards[pos]);
+
+  setHeader(`${confirmed.length} restaurací s denním menu…`);
+}
+
+function focusRestaurant(id) {
+  document.querySelectorAll(".rcard").forEach((c) => c.classList.remove("active"));
+  document.querySelector(`.rcard[data-rid="${id}"]`)?.classList.add("active");
+  const marker = markerById[id];
+  if (marker) {
+    marker.setIcon(pinRed);
+    setTimeout(() => markerById[id]?.setIcon(pinBlue), 1600);
+    map.setView(marker.getLatLng(), 17, { animate: true });
+    marker.openPopup();
+  }
+}
+
+function clearView() {
+  document.getElementById("restaurant-list").innerHTML = "";
+  Object.values(markerById).forEach((m) => map.removeLayer(m));
+  confirmed = [];
+  markerById = {};
+}
+
+async function fetchRestaurants() {
+  clearView();
+  hideProgress();
+
+  const cached = loadCache();
+  if (cached) {
+    cached.forEach((r) => insertRestaurant(r));
+    setHeader(`${confirmed.length} restaurací s denním menu • z mezipaměti`);
+    setLoading(false);
+    return;
+  }
+
+  setLoading(true);
+  setHeader("Hledám restaurace v okolí…");
+
+  let osmList = [];
+  let err;
+  for (const mirror of OVERPASS_MIRRORS) {
+    try {
+      const res = await fetchWithTimeout(
+        mirror,
+        { method: "POST", body: `data=${encodeURIComponent(buildQuery(centerLat, centerLng, radiusMeters))}` },
+        35000,
+      );
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = await res.text();
+      if (!text.trimStart().startsWith("{")) throw new Error("Overpass returned non-JSON (rate limited?)");
+      osmList = parseRestaurants(JSON.parse(text).elements);
+      err = null;
+      break;
+    } catch (e) {
+      err = e;
     }
+  }
 
-    function findCuratedSource(restaurantName) {
-      const normalized = restaurantName.toLowerCase();
-      return curatedSources.find((source) => normalized.includes(source.nameHint.toLowerCase()));
+  if (err) {
+    setLoading(false);
+    setHeader("⚠ Chyba při načítání dat");
+    document.getElementById("restaurant-list").innerHTML =
+      `<div class="state-msg">${esc(err.message)}<br><button class="retry-btn" onclick="fetchRestaurants()">Zkusit znovu</button></div>`;
+    return;
+  }
+
+  osmList.sort((a, b) => distM(centerLat, centerLng, a.lat, a.lng) - distM(centerLat, centerLng, b.lat, b.lng));
+
+  const withSite = osmList.filter((r) => r.website);
+  totalToCheck = withSite.length;
+  totalChecked = 0;
+  setProgress(0, totalToCheck);
+  setHeader("Hledám denní menu…");
+
+  await concurrentForEach(withSite, async (r) => {
+    const result = await checkWebsite(r.website);
+    totalChecked += 1;
+    setProgress(totalChecked, totalToCheck);
+    if (result.hasMenu) {
+      insertRestaurant({ ...r, menuUrl: result.menuUrl || r.website });
     }
+  }, CONCURRENCY);
 
-    async function fetchMenuSnippet(pageUrl) {
-      if (!pageUrl) {
-        return null;
-      }
+  saveCache(confirmed);
+  hideProgress();
+  setLoading(false);
 
-      const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(pageUrl)}`;
-      try {
-        const response = await fetch(proxyUrl);
-        if (!response.ok) {
-          return null;
-        }
+  if (confirmed.length === 0) {
+    setHeader("Žádné restaurace s denním menu nenalezeny");
+    document.getElementById("restaurant-list").innerHTML =
+      `<div class="state-msg">Zkuste zvětšit radius nebo jiný odkaz.</div>`;
+  } else {
+    const skipped = osmList.length - withSite.length;
+    setHeader(`${confirmed.length} restaurací s denním menu${skipped ? ` • ${skipped} bez webu přeskočeno` : ""}`);
+  }
+}
 
-        const payload = await response.json();
-        const text = stripHtml(payload.contents || "").toLowerCase();
-        const keywords = getTodayKeywords();
-        const scoredSentences = text
-          .split(/[.!?]\s+/)
-          .map((sentence) => sentence.trim())
-          .filter((sentence) => sentence.length > 35 && sentence.length < 320)
-          .map((sentence) => {
-            const score = keywords.reduce((sum, keyword) => (sentence.includes(keyword) ? sum + 1 : sum), 0);
-            return { sentence, score };
-          })
-          .filter((row) => row.score > 1)
-          .sort((a, b) => b.score - a.score)
-          .slice(0, 3)
-          .map((row) => row.sentence);
+function updateMapOverlay() {
+  if (centerMarker) map.removeLayer(centerMarker);
+  if (radiusCircle) map.removeLayer(radiusCircle);
 
-        if (scoredSentences.length === 0) {
-          return null;
-        }
+  centerMarker = L.marker([centerLat, centerLng], { icon: locIcon })
+    .addTo(map)
+    .bindPopup(document.getElementById("center-label").textContent);
 
-        return scoredSentences.join("\n");
-      } catch (error) {
-        return null;
-      }
+  radiusCircle = L.circle([centerLat, centerLng], {
+    radius: radiusMeters,
+    color: "#1558b0",
+    weight: 1.5,
+    fillOpacity: 0.05,
+  }).addTo(map);
+
+  map.fitBounds(radiusCircle.getBounds(), { padding: [24, 24], maxZoom: 16, animate: true });
+}
+
+function setCenter(lat, lng, label) {
+  centerLat = lat;
+  centerLng = lng;
+  document.getElementById("center-label").textContent = label || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+  updateMapOverlay();
+  clearTimeout(fetchTimer);
+  fetchRestaurants();
+}
+
+document.getElementById("locate-btn").addEventListener("click", () => {
+  if (!navigator.geolocation) {
+    alert("Geolokace není dostupná.");
+    return;
+  }
+
+  navigator.geolocation.getCurrentPosition(
+    (p) => setCenter(p.coords.latitude, p.coords.longitude, "Moje poloha"),
+    (e) => alert(`Chyba geolokace: ${e.message}`),
+    { enableHighAccuracy: true, timeout: 8000 },
+  );
+});
+
+async function searchAddress() {
+  const raw = document.getElementById("search-input").value.trim();
+  if (!raw) return;
+  const q = /brno/i.test(raw) ? raw : `${raw}, Brno`;
+  try {
+    const data = await (await fetch(
+      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=1`,
+      { headers: { "Accept-Language": "cs" } },
+    )).json();
+
+    if (data.length) {
+      setCenter(parseFloat(data[0].lat), parseFloat(data[0].lon), data[0].display_name.split(",")[0]);
+    } else {
+      alert(`Adresa nenalezena: "${raw}"`);
     }
+  } catch {
+    alert("Chyba při hledání adresy.");
+  }
+}
 
-    async function geocodeAddress(address) {
-      const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(address)}&limit=1`;
-      const response = await fetch(url, { headers: { Accept: "application/json" } });
-      const data = await response.json();
-      if (!data.length) {
-        throw new Error("Address not found.");
-      }
-      return { lat: Number(data[0].lat), lon: Number(data[0].lon), name: data[0].display_name };
-    }
+document.getElementById("search-btn").addEventListener("click", searchAddress);
+document.getElementById("search-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") searchAddress();
+});
 
-    async function fetchRestaurants(lat, lon, radius) {
-      const query = `
-        [out:json][timeout:25];
-        (
-          node["amenity"="restaurant"](around:${radius},${lat},${lon});
-          way["amenity"="restaurant"](around:${radius},${lat},${lon});
-          relation["amenity"="restaurant"](around:${radius},${lat},${lon});
-        );
-        out center tags;
-      `;
+document.getElementById("radius-select").addEventListener("change", (e) => {
+  radiusMeters = parseInt(e.target.value, 10);
+  updateMapOverlay();
+  clearTimeout(fetchTimer);
+  fetchTimer = setTimeout(fetchRestaurants, 300);
+});
 
-      const response = await fetch("https://overpass-api.de/api/interpreter", {
-        method: "POST",
-        body: query,
-      });
-      const data = await response.json();
-      return data.elements
-        .map((element) => ({
-          name: element.tags?.name || "Unnamed restaurant",
-          website: element.tags?.website || element.tags?.contact\:website || null,
-          lat: element.lat || element.center?.lat,
-          lon: element.lon || element.center?.lon,
-        }))
-        .filter((item) => item.lat && item.lon)
-        .sort((a, b) => a.name.localeCompare(b.name));
-    }
+function esc(str) {
+  if (!str) return "";
+  return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
 
-    function renderRestaurants(restaurants) {
-      resultsEl.innerHTML = "";
-      restaurants.forEach((restaurant) => {
-        const card = document.createElement("div");
-        card.className = "restaurant";
-
-        const websiteHtml = restaurant.website
-          ? `<a href="${restaurant.website}" target="_blank" rel="noopener">${restaurant.website}</a>`
-          : "No website found in OpenStreetMap / curated sources.";
-
-        const menuHtml = restaurant.menuSnippet
-          ? `<div class="menu">${restaurant.menuSnippet}</div>`
-          : `<div class="menu">Menu not reliably found. Use the restaurant website link.</div>`;
-
-        card.innerHTML = `
-          <h3>${restaurant.name}</h3>
-          <p><strong>Website:</strong> ${websiteHtml}</p>
-          <p><strong>Menu overview:</strong></p>
-          ${menuHtml}
-        `;
-
-        resultsEl.appendChild(card);
-      });
-    }
-
-    function updateMap(lat, lon, radius, restaurants) {
-      map.setView([lat, lon], 16);
-      if (userMarker) {
-        map.removeLayer(userMarker);
-      }
-      if (radiusCircle) {
-        map.removeLayer(radiusCircle);
-      }
-      clearMarkers();
-
-      userMarker = L.marker([lat, lon]).addTo(map).bindPopup("Search center");
-      radiusCircle = L.circle([lat, lon], {
-        radius,
-        color: "#0f766e",
-        fillColor: "#0f766e",
-        fillOpacity: 0.06,
-      }).addTo(map);
-
-      restaurants.forEach((restaurant) => {
-        const marker = L.marker([restaurant.lat, restaurant.lon]).addTo(map).bindPopup(
-          `<strong>${restaurant.name}</strong><br/>${restaurant.website ? `<a href="${restaurant.website}" target="_blank" rel="noopener">website</a>` : "website not available"}`,
-        );
-        restaurantMarkers.push(marker);
-      });
-    }
-
-    async function loadMenus() {
-      const address = document.getElementById("addressInput").value.trim();
-      const radius = Number(document.getElementById("radiusInput").value) || 500;
-
-      if (!address) {
-        setStatus("Please provide an address.");
-        return;
-      }
-
-      setStatus("Resolving address...");
-      resultsEl.innerHTML = "";
-
-      try {
-        const location = await geocodeAddress(address);
-        setStatus("Loading nearby restaurants from OpenStreetMap...");
-        const restaurants = await fetchRestaurants(location.lat, location.lon, radius);
-
-        if (!restaurants.length) {
-          updateMap(location.lat, location.lon, radius, []);
-          setStatus(`No restaurants found in ${radius} m around ${location.name}.`);
-          return;
-        }
-
-        setStatus(`Found ${restaurants.length} restaurants. Looking for daily menu snippets...`);
-
-        for (let i = 0; i < restaurants.length; i += 1) {
-          const restaurant = restaurants[i];
-          const curated = findCuratedSource(restaurant.name);
-          restaurant.website = restaurant.website || curated?.website || null;
-          const menuPage = curated?.menuPage || restaurant.website;
-          restaurant.menuSnippet = await fetchMenuSnippet(menuPage);
-        }
-
-        updateMap(location.lat, location.lon, radius, restaurants);
-        renderRestaurants(restaurants);
-        setStatus(
-          `Showing ${restaurants.length} restaurants around ${location.name}. Menu snippets are best-effort scraping from websites.`,
-        );
-      } catch (error) {
-        setStatus(`Error: ${error.message}`);
-      }
-    }
-
-    document.getElementById("searchBtn").addEventListener("click", loadMenus);
-    loadMenus();
-  </script>
+updateMapOverlay();
+fetchRestaurants();
+</script>
 </body>
 </html>
